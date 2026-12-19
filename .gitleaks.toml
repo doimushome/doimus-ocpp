@@ -1,0 +1,9 @@
+# gitleaks configuration — see https://github.com/gitleaks/gitleaks
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dependencies are not first-party source"
+paths = [
+  '''node_modules''',
+]

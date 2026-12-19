@@ -1,0 +1,35 @@
+{
+  "name": "doimus-ocpp",
+  "version": "0.1.0",
+  "description": "Doimus plugin — OCPP 1.6J central system for EV chargers",
+  "license": "MIT",
+  "author": "Matteo Crippa",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/doimushome/doimus-ocpp.git"
+  },
+  "bugs": "https://github.com/doimushome/doimus-ocpp/issues",
+  "homepage": "https://github.com/doimushome/doimus-ocpp#readme",
+  "keywords": [
+    "doimus",
+    "plugin",
+    "ocpp",
+    "ev",
+    "charger",
+    "evse"
+  ],
+  "doimus": {
+    "type": "native",
+    "test_action": "testConfig"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

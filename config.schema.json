@@ -1,0 +1,110 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "port": {
+        "type": "integer",
+        "title": "Listen port",
+        "default": 9000,
+        "minimum": 1,
+        "maximum": 65535,
+        "description": "TCP port for the OCPP central system. Configure your charger’s OCPP server URL as ws://<hub-ip>:<port>/<chargePointId> (or wss:// if TLS is enabled)."
+      },
+      "bindAddress": {
+        "type": "string",
+        "title": "Bind address",
+        "default": "0.0.0.0",
+        "advanced": true,
+        "description": "Network interface/address to listen on. Use 0.0.0.0 for all interfaces (LAN), or a specific IP/127.0.0.1 to restrict exposure."
+      },
+      "pathPrefix": {
+        "type": "string",
+        "title": "Path prefix",
+        "default": "/",
+        "maxLength": 64,
+        "pattern": "^/([A-Za-z0-9._~-]+(/)?)*$",
+        "advanced": true,
+        "description": "Optional WebSocket path prefix. Leave '/' to accept ws://<hub-ip>:<port>/<chargePointId>."
+      },
+      "idTag": {
+        "type": "string",
+        "title": "Default idTag",
+        "default": "doimus",
+        "minLength": 1,
+        "maxLength": 20,
+        "pattern": "^[\\x21-\\x7E]+$",
+        "advanced": true,
+        "description": "Authorization tag sent with RemoteStartTransaction (OCPP IdToken, max 20 chars)."
+      },
+      "heartbeatIntervalSec": {
+        "type": "integer",
+        "title": "Heartbeat interval (seconds)",
+        "default": 60,
+        "minimum": 10,
+        "maximum": 3600,
+        "advanced": true,
+        "description": "Heartbeat interval returned in BootNotification.conf and used for liveness checks."
+      },
+      "allowedChargePoints": {
+        "type": "array",
+        "title": "Allowed charge point IDs",
+        "items": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "default": [],
+        "advanced": true,
+        "description": "If set, only these charge point IDs may connect. Leave empty to allow any (trusted LAN)."
+      },
+      "authorizePolicy": {
+        "type": "string",
+        "title": "Authorize policy",
+        "default": "accept",
+        "enum": ["accept", "reject", "allowlist"],
+        "advanced": true,
+        "description": "How to respond to Authorize requests: accept all, reject all, or accept only allowedIdTags."
+      },
+      "allowedIdTags": {
+        "type": "array",
+        "title": "Allowed idTags",
+        "items": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "default": [],
+        "advanced": true,
+        "description": "IdTags accepted when authorizePolicy is allowlist."
+      },
+      "basicAuthUser": {
+        "type": "string",
+        "title": "Upgrade basic auth user",
+        "default": "",
+        "advanced": true,
+        "description": "Optional HTTP Basic auth username required on WebSocket upgrade (OCPP 1.6J). Must be set together with basicAuthPassword. Clear both fields to disable Basic auth."
+      },
+      "basicAuthPassword": {
+        "type": "string",
+        "title": "Upgrade basic auth password",
+        "format": "password",
+        "default": "",
+        "advanced": true,
+        "description": "Optional HTTP Basic auth password required on WebSocket upgrade. Must be set together with basicAuthUser. Clear both fields to disable Basic auth."
+      },
+      "tlsKeyPath": {
+        "type": "string",
+        "title": "TLS key path",
+        "default": "",
+        "advanced": true,
+        "description": "Path to PEM private key to enable WSS/TLS. Must be set together with tlsCertPath."
+      },
+      "tlsCertPath": {
+        "type": "string",
+        "title": "TLS certificate path",
+        "default": "",
+        "advanced": true,
+        "description": "Path to PEM certificate (chain) for WSS/TLS. Must be set together with tlsKeyPath."
+      },
+      "tlsCaPath": {
+        "type": "string",
+        "title": "TLS CA path",
+        "default": "",
+        "advanced": true,
+        "description": "Optional path to PEM CA bundle for TLS."
+      }
+    }
+  }
+}
