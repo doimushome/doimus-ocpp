@@ -131,10 +131,10 @@ function sendResult(cp, id, payload) {
   sendRaw(cp.ws, frame);
 }
 
-function sendError(cp, id, code, description, details) {
+function sendError(cp, id, code, description) {
   if (typeof id !== "string" || !id) id = "-";
   const safeId = String(id).slice(0, 64);
-  const frame = [CALLERROR, safeId, String(code || "InternalError"), String(description || ""), isObj(details) ? details : {}];
+  const frame = [CALLERROR, safeId, String(code || "InternalError"), String(description || ""), {}];
   rememberCall(cp, safeId, frame);
   sendRaw(cp.ws, frame);
 }
@@ -164,7 +164,7 @@ function normalizeSampleValue(meas, value, unit) {
   const n = toFiniteNumber(value);
   if (n == null) return null;
   if (meas === "Energy.Active.Import.Register") {
-    return n < 0 ? null : normalizeEnergyValue(n, unit);
+    return normalizeEnergyValue(n, unit);
   }
   if (meas === "Power.Active.Import" && (n < 0 || n > 1000000)) return null;
   if (meas === "Current.Import" && (n < 0 || n > 10000)) return null;
@@ -267,10 +267,6 @@ function validateAndNormalizeConfig(raw) {
   return out;
 }
 
-function isTxActive(cp) {
-  return !!(cp && cp.transactionId != null && CHARGING_STATUSES.has(cp.connectorStatus));
-}
-
 function safeEqual(a, b) {
   const ba = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
@@ -338,7 +334,7 @@ function loadPersistedState() {
         },
         meter: {
           power: 0,
-          energy: toFiniteNumber(data?.meter?.energy) || 0,
+          energy: toFiniteNumber(data.meter?.energy) || 0,
           current: 0,
           voltage: 0,
         },
@@ -381,19 +377,14 @@ function flushSave() {
       out.chargePoints[cpId] = {
         deviceId: cp.deviceId,
         name: cp.name || null,
-        connectorStatus: cp.connectorStatus || "Unknown",
         connectorId: cp.connectorId || 1,
-        transactionId: cp.online ? (cp.transactionId == null ? null : cp.transactionId) : null,
         tx: {
           idTag: cp.tx.idTag || null,
           startTime: cp.tx.startTime || null,
           stopTime: cp.tx.stopTime || null,
         },
         meter: {
-          power: cp.meter.power || 0,
           energy: cp.meter.energy || 0,
-          current: cp.meter.current || 0,
-          voltage: cp.meter.voltage || 0,
         },
         heartbeatIntervalSec: cp.heartbeatIntervalSec || 60,
       };
@@ -473,7 +464,7 @@ const CHARGER_UI_ROWS = [
 ];
 
 function deviceStateFor(cp) {
-  const active = isTxActive(cp);
+  const active = !!(cp && cp.transactionId != null && CHARGING_STATUSES.has(cp.connectorStatus));
   return {
     on: active,
     online: !!cp.online,
@@ -522,7 +513,6 @@ function pushState(api, cpId) {
 }
 
 function handleMeterValues(cp, payload) {
-  if (!isObj(payload)) return;
   const values = Array.isArray(payload.meterValue) ? payload.meterValue.slice(0, 50) : [];
   for (const mv of values) {
     if (!isObj(mv)) continue;
@@ -545,7 +535,6 @@ function onCall(cpId, msgId, action, payload, config) {
   const api = savedApi;
   const cp = chargePoints.get(cpId);
   if (!cp) return;
-  cp.lastSeen = Date.now();
 
   switch (action) {
     case "BootNotification": {
@@ -603,7 +592,7 @@ function onCall(cpId, msgId, action, payload, config) {
       cp.tx.stopTime = null;
       if (!CHARGING_STATUSES.has(cp.connectorStatus)) cp.connectorStatus = "Charging";
       const meterStart = normalizeEnergyValue(payload.meterStart, "wh");
-      if (meterStart != null && (cp.meter.energy == null || cp.meter.energy === 0 || meterStart >= cp.meter.energy)) {
+      if (meterStart != null && meterStart >= cp.meter.energy) {
         cp.meter.energy = meterStart;
       }
       sendResult(cp, msgId, { idTagInfo: { status: "Accepted" }, transactionId: txId });
@@ -650,6 +639,14 @@ function onCall(cpId, msgId, action, payload, config) {
       safeLog("debug", `Unsupported OCPP action from ${truncate(cpId)}: ${truncate(action)}`);
       break;
   }
+}
+
+function rejectPending(cp, message) {
+  for (const [, p] of cp.pending) {
+    clearTimeout(p.timeout);
+    try { p.reject(new Error(message)); } catch (_) {}
+  }
+  cp.pending.clear();
 }
 
 function handleIncoming(cpId, msg, config) {
@@ -756,11 +753,7 @@ function attachConnection(ws, req, config) {
     current.online = false;
     current.ws = null;
     current.transactionId = null;
-    for (const [, p] of current.pending) {
-      clearTimeout(p.timeout);
-      try { p.reject(new Error("Charge point disconnected")); } catch (_) {}
-    }
-    current.pending.clear();
+    rejectPending(current, "Charge point disconnected");
     pushState(savedApi, cpId);
     scheduleSave();
     safeLog("info", `Charge point disconnected: ${truncate(cpId)}`);
@@ -787,10 +780,6 @@ function startHeartbeatWatchdog() {
   heartbeatTimer.unref();
 }
 
-function stopHeartbeatWatchdog() {
-  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
-}
-
 function chargePointsSummary() {
   const list = [];
   for (const [cpId, cp] of chargePoints.entries()) {
@@ -800,12 +789,12 @@ function chargePointsSummary() {
       name: cp.name || null,
       online: !!cp.online,
       connectorStatus: cp.connectorStatus || "Unknown",
-      transactionId: cp.transactionId == null ? null : cp.transactionId,
-      idTag: cp.tx.idTag ? cp.tx.idTag : null,
+      transactionId: cp.transactionId ?? null,
+      idTag: cp.tx.idTag || null,
       heartbeatIntervalSec: cp.heartbeatIntervalSec || 60,
       lastSeen: cp.lastSeen || null,
-      lastTxStart: cp.tx.startTime ? cp.tx.startTime : null,
-      lastTxStop: cp.tx.stopTime ? cp.tx.stopTime : null,
+      lastTxStart: cp.tx.startTime || null,
+      lastTxStop: cp.tx.stopTime || null,
       energyKWh: cp.meter.energy || 0,
     });
   }
@@ -946,18 +935,14 @@ function startServer(config) {
 }
 
 async function stopServer() {
-  stopHeartbeatWatchdog();
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
   const wsServer = wss;
   const httpServer = server;
   wss = null;
   server = null;
 
   for (const [, cp] of chargePoints) {
-    for (const [, p] of cp.pending) {
-      clearTimeout(p.timeout);
-      try { p.reject(new Error("Plugin stopping")); } catch (_) {}
-    }
-    cp.pending.clear();
+    rejectPending(cp, "Plugin stopping");
     if (cp.ws) {
       try { cp.ws.close(1001, "Plugin stopping"); } catch (_) {}
     }
